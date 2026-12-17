@@ -19,7 +19,7 @@ const STORE = 'apt3d:v1';
 const DEF = {
   paint: '#ece3d2', floorMain: 'beige', floorRoom: 'oak', bath: 'trav', counter: 'white',
   kLower: 'fluted', kUpper: '#ece7de', wood: 'walnut', uph: 'orig', uphTex: 'jacquard',
-  accent: 'orig', bed: 'orig', metal: 'gold',
+  accent: 'orig', bed: 'orig', metal: 'gold', el: {},
   light: { preset: 'evening', interior: 1, temp: 3000, exposure: 1, sun: true, coves: true, spots: true, chand: true },
   view: { quality: isTouch ? 'low' : 'high', cut: 2.45, plan: !isTouch },
 };
@@ -155,6 +155,8 @@ function category(n, info) {
   if (/^M_ffffff_tex_r70_m0\.004$/.test(n)) return 'bathWall';
   if (n === 'Vanity_Top_Marble') return 'bathTop';
   if (n === 'Kitchen_WhiteMarble') return 'counter';
+  if (n === 'Kitchen_WallTile') return 'kWall';
+  if (/^M_fb(f9f5|f8f2|f8f1)/.test(n)) return 'ceiling';
   if (n === 'Kitchen_FlutedWalnut') return 'kLower';
   if (/^M_f1eadf/.test(n)) return 'kUpper';
   if (/^Fabric_Chair_(c9bcaa|d6cbbb|cfc3b3|d9cdbd|cdbfac|f4efe6)/.test(n)) return 'uphMain';
@@ -250,16 +252,52 @@ const FABCOL = [['orig', 'الألوان الأصلية'], ['#e9e1d2', 'Ivory'],
 const UPPER = [['#ece7de', 'أوف وايت (الأصلي)'], ['#f4f1ea', 'أبيض'], ['#d6cdbd', 'Greige'], ['#9aa38c', 'سيج'], ['#2f2e2c', 'فحمي']];
 
 const texNames = (o) => [o.t, o.floor, o.wall, o.top];
+// library used by the per-element editor (size = tile size in m, s = projection scale)
+const LIB = {
+  paint: { ar: 'دهان / لون سادة', g: 'plain' },
+  m_beige: { ar: 'رخام بيج 60×60', g: 'stone', t: 'floor_beige_marble', size: [1.2, 1.2], r: 0.14 },
+  m_white: { ar: 'رخام أبيض 60×60', g: 'stone', t: 'floor_white_marble', size: [1.2, 1.2], r: 0.12 },
+  m_black: { ar: 'رخام أسود 60×60', g: 'stone', t: 'floor_black_marble', size: [1.2, 1.2], r: 0.12 },
+  m_trav: { ar: 'ترافرتين 60×60', g: 'stone', t: 'floor_travertine', size: [1.2, 1.2], r: 0.4 },
+  w_trav: { ar: 'ترافرتين حوائط 30×60', g: 'stone', t: 'wall_travertine', size: [1.2, 0.6], r: 0.35 },
+  w_kit: { ar: 'سيراميك حوائط كريمي 30×60', g: 'stone', t: 'wall_kitchen_tile', size: [1.2, 0.6], r: 0.3 },
+  w_white: { ar: 'رخام أبيض حوائط 30×60', g: 'stone', t: 'wall_white_marble', size: [1.2, 0.6], r: 0.15 },
+  s_white: { ar: 'رخام أبيض بعروق دهبي (لوح)', g: 'stone', t: 'stone_white_marble', s: 0.8, r: 0.12 },
+  s_black: { ar: 'رخام أسود بعروق دهبي (لوح)', g: 'stone', t: 'stone_black_marble', s: 0.8, r: 0.12 },
+  s_trav: { ar: 'ترافرتين (لوح)', g: 'stone', t: 'stone_travertine', s: 1.6, r: 0.3 },
+  p_oak: { ar: 'باركيه أوك 25×60', g: 'wood', t: 'parquet_oak', size: [1.0, 1.2], r: 0.5 },
+  p_honey: { ar: 'باركيه عسلي 25×60', g: 'wood', t: 'parquet_honey', size: [1.0, 1.2], r: 0.5 },
+  p_greige: { ar: 'باركيه رمادي دافي', g: 'wood', t: 'parquet_greige', size: [1.0, 1.2], r: 0.5 },
+  wd_walnut: { ar: 'خشب جوز', g: 'wood', t: 'wood_walnut', s: 2.4, r: 0.45 },
+  wd_oak: { ar: 'خشب أوك', g: 'wood', t: 'wood_oak', s: 3, r: 0.5 },
+  wd_fluted: { ar: 'جوز مضلع', g: 'wood', t: 'wood_fluted_walnut', s: 2.5, r: 0.45 },
+  wd_vanity: { ar: 'خشب مضلع فاتح', g: 'wood', t: 'wood_fluted_vanity', s: 5, r: 0.5 },
+  f_jacq: { ar: 'قماش جاكار', g: 'fabric', t: 'fabric_jacquard', s: 3.2, k: 1.2, r: 0.9, fab: 1 },
+  f_soft: { ar: 'قطيفة ناعمة', g: 'fabric', t: 'fabric_soft', s: 4, k: 1.1, r: 0.9, fab: 1 },
+  f_linen: { ar: 'كتان', g: 'fabric', t: 'fabric_linen', s: 5, k: 1.1, r: 0.9, fab: 1 },
+};
+const LIB_G = [['plain', 'لون سادة'], ['stone', 'سيراميك ورخام'], ['wood', 'خشب وباركيه'], ['fabric', 'أقمشة']];
+const PALETTE = ['#ffffff', '#f3f0ea', '#ece3d2', '#ddd3c4', '#cdbba3', '#a89582', '#7a5c46', '#4a3122', '#d6dacb', '#9aa38c', '#b9b6b0', '#5f6266', '#46536a', '#b8735a', '#d8b781', '#1e1e1e'];
 await preload([...Object.values(IMG).map((d) => d.t)]);
 await preload(['art_leaf', 'art_abstract_a', 'art_abstract_b', 'rug_circles'], false);
+await preload(Object.values(S.el || {}).map((v) => LIB[v.t] && LIB[v.t].t));
 await preload([FLOORS[S.floorMain], FLOORS[S.floorRoom], BATH[S.bath], STONE[S.counter], KLOWER[S.kLower], WOOD[S.wood], FAB[S.uphTex]].filter(Boolean).flatMap(texNames));
 
-/* -------------------------------------------- geometry: bake + merge by material */
+/* ------------------- geometry: bake, split by room, merge by material+room */
+const ROOMS = [...DATA.rooms, { id: 'kitchen', rect: [-2.854, 0.31, -1.154, 1.06] }];
+const ROOM_AR = Object.fromEntries(DATA.rooms.map((r) => [r.id, r.ar])); ROOM_AR.hall = 'الطرقة'; ROOM_AR.out = 'الواجهة الخارجية';
+function roomAt(x, z) {
+  for (const r of ROOMS) if (x >= r.rect[0] && x <= r.rect[2] && z >= r.rect[1] && z <= r.rect[3]) return r.id;
+  return x > -9.7 && x < 9.7 && z > -4.15 && z < 4.15 ? 'hall' : 'out';
+}
+const ARCH = new Set(['paint', 'ceiling', 'floorMain', 'floorRoom', 'bathFloor', 'bathWall', 'kWall', 'skirtRoom']);
 scene.add(gltf.scene); gltf.scene.updateMatrixWorld(true);
 const buckets = new Map(); const colliders = []; const pendantCenters = [];
 const tmpV = new THREE.Vector3(), tmpN = new THREE.Vector3();
+let objId = 0;
 gltf.scene.traverse((o) => {
   if (!o.isMesh) return;
+  const obj = objId++;
   const name = o.material.name || 'default';
   const info = DATA.materials[name] || {};
   const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, I = g.index;
@@ -283,10 +321,31 @@ gltf.scene.traverse((o) => {
       else { uv[k * 2] = -tmpV.x * Math.sign(tmpN.z || 1); uv[k * 2 + 1] = tmpV.y; }
     }
   }
-  if (!buckets.has(name)) buckets.set(name, { parts: [], noNormals: false });
-  const b = buckets.get(name); b.parts.push({ pos, nor, uv }); if (!N) b.noNormals = true;
-  // collision boxes for furniture (walls/windows come from the 2D plan)
   const bb = new THREE.Box3().setFromObject(o), h = bb.max.y - bb.min.y;
+  const add = (room, p, q, u) => {
+    const key = name + '|' + room;
+    if (!buckets.has(key)) buckets.set(key, { name, room, parts: [], noNormals: false });
+    const b = buckets.get(key); b.parts.push({ pos: p, nor: q, uv: u, obj }); if (!N) b.noNormals = true;
+  };
+  if (ARCH.has(category(name, info))) {
+    // walls/floors/ceilings: every triangle goes to the room it faces
+    const per = new Map(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), c = new THREE.Vector3(), a = new THREE.Vector3(), b2 = new THREE.Vector3(), d = new THREE.Vector3();
+    for (let t = 0; t < n; t += 3) {
+      a.fromArray(pos, t * 3); b2.fromArray(pos, t * 3 + 3); d.fromArray(pos, t * 3 + 6);
+      e1.subVectors(b2, a); e2.subVectors(d, a); const fn = e1.cross(e2).normalize();
+      c.copy(a).add(b2).add(d).multiplyScalar(1 / 3).addScaledVector(fn, 0.12);
+      const r = roomAt(c.x, c.z);
+      if (!per.has(r)) per.set(r, []); per.get(r).push(t);
+    }
+    for (const [r, tris] of per) {
+      const p = new Float32Array(tris.length * 9), q = new Float32Array(tris.length * 9), u = new Float32Array(tris.length * 6);
+      tris.forEach((t, j) => { p.set(pos.subarray(t * 3, t * 3 + 9), j * 9); q.set(nor.subarray(t * 3, t * 3 + 9), j * 9); u.set(uv.subarray(t * 2, t * 2 + 6), j * 6); });
+      add(r, p, q, u);
+    }
+  } else {
+    const c = bb.getCenter(new THREE.Vector3()); add(roomAt(c.x, c.z), pos, nor, uv);
+  }
+  // collision boxes for furniture (walls/windows come from the 2D plan)
   const fx = bb.max.x - bb.min.x, fz = bb.max.z - bb.min.z;
   if (bb.min.y < 0.6 && h > 0.35 && bb.max.y < 2.75 && fx < 3.5 && fz < 3.5 && !/^M_(9c8068|cfc1ad)|WindowGlass|tex_r100/.test(name))
     colliders.push([bb.min.x, bb.min.z, bb.max.x, bb.max.z]);
@@ -295,20 +354,27 @@ gltf.scene.traverse((o) => {
 scene.remove(gltf.scene);
 gltf.scene.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
 const model = new THREE.Group(); scene.add(model);
-for (const [name, b] of buckets) {
+for (const [key, b] of buckets) {
   const tot = b.parts.reduce((a, p) => a + p.pos.length, 0);
   const pos = new Float32Array(tot), nor = new Float32Array(tot), uv = new Float32Array((tot / 3) * 2);
-  let o3 = 0, o2 = 0;
-  for (const p of b.parts) { pos.set(p.pos, o3); nor.set(p.nor, o3); uv.set(p.uv, o2); o3 += p.pos.length; o2 += p.uv.length; }
+  let o3 = 0, o2 = 0; const ranges = [];
+  for (const p of b.parts) {
+    const last = ranges[ranges.length - 1];
+    if (last && last.obj === p.obj) last.count += p.pos.length / 3; else ranges.push({ obj: p.obj, start: o3 / 3, count: p.pos.length / 3 });
+    pos.set(p.pos, o3); nor.set(p.nor, o3); uv.set(p.uv, o2); o3 += p.pos.length; o2 += p.uv.length;
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   if (b.noNormals) g.computeVertexNormals();
-  g.computeBoundingSphere();
-  const m = buildMat(name);
-  const mesh = new THREE.Mesh(g, m);
-  mesh.name = name;
+  g.computeBoundingSphere(); g.computeBoundingBox();
+  g.addGroup(0, tot / 3, 0);
+  const m = buildMat(b.name);
+  const reg = REG[REG.length - 1]; reg.room = b.room;
+  const mesh = new THREE.Mesh(g, [m]);
+  mesh.name = key;
+  mesh.userData = { key, name: b.name, room: b.room, cat: reg.cat, ranges, reg };
   const em = !!m.userData.es, glass = m.transparent;
   mesh.castShadow = !em && !glass; mesh.receiveShadow = !em;
   if (glass) mesh.renderOrder = 2;
@@ -356,7 +422,38 @@ function applyMaterials() {
   each('bedMain', (r) => { r.mat.color.copy(S.bed === 'orig' ? r.base.color : new THREE.Color(S.bed).multiplyScalar(1.1)); });
   const mt = METAL[S.metal] || METAL.gold;
   each('metal', (r) => { r.mat.color.set(mt.c); r.mat.metalness = mt.m; r.mat.roughness = mt.r; });
+  applyOverrides();
   save();
+}
+
+/* ---------------------------------------------- per-element overrides */
+function makeOverride(base, sp, name) {
+  const m = base.clone(); m.userData = { ...base.userData, own: false };
+  const L = sp.t ? LIB[sp.t] : null;
+  if (sp.t === 'paint') { m.map = null; m.bumpMap = null; m.color.set(0xffffff); m.roughness = 0.75; }
+  else if (L) {
+    const [rx, ry] = L.size ? [1 / L.size[0], 1 / L.size[1]] : [L.s, L.s];
+    m.map = tex(L.t, rx, ry); m.userData.own = true; m.bumpMap = L.fab ? m.map : null; if (L.fab) m.bumpScale = 0.6;
+    m.color.setScalar(L.k || 1); if (L.r !== undefined) m.roughness = L.r; m.metalness = 0;
+  }
+  if (sp.c) { const k = L ? (L.k || 1) : (/^Fabric_/.test(name) && !sp.t ? 1.15 : 1); m.color.set(sp.c).multiplyScalar(k); }
+  if (sp.r !== undefined) m.roughness = sp.r;
+  m.needsUpdate = true;
+  return m;
+}
+function applyOverrides() {
+  const EL = S.el || {};
+  for (const mesh of model.children) {
+    const u = mesh.userData; if (!u.ranges) continue;
+    mesh.material.slice(1).forEach((m) => { if (m.userData.own && m.map) m.map.dispose(); m.dispose(); });
+    const mats = [mesh.material[0]], idx = new Array(u.ranges.length).fill(0);
+    if (EL[u.key]) { mats.push(makeOverride(mats[0], EL[u.key], u.name)); idx.fill(1); }
+    u.ranges.forEach((r, i) => { const sp = EL[u.key + '|' + r.obj]; if (sp) { mats.push(makeOverride(mats[0], sp, u.name)); idx[i] = mats.length - 1; } });
+    mesh.material = mats;
+    const gr = [];
+    u.ranges.forEach((r, i) => { const l = gr[gr.length - 1]; if (l && l.materialIndex === idx[i] && l.start + l.count === r.start) l.count += r.count; else gr.push({ start: r.start, count: r.count, materialIndex: idx[i] }); });
+    mesh.geometry.groups = gr;
+  }
 }
 
 /* ---------------------------------------------------------------- lighting */
@@ -517,6 +614,7 @@ function moveJoy(e) {
 // double click / double tap on the floor -> walk there
 const ray = new THREE.Raycaster();
 canvas.addEventListener('dblclick', (e) => {
+  clearTimeout(clickT);
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
   const hits = ray.intersectObjects(model.children, false).filter((h) => h.face && h.face.normal.y > 0.7 && h.point.y < 0.3);
   if (!hits.length) return;
@@ -570,8 +668,8 @@ function updatePlan() {
 function hint() {
   const h = $('#hint');
   h.textContent = mode === 'orbit'
-    ? 'اسحب للّف · العجلة للزووم · كليك يمين للتحريك · دبل كليك على الأرض أو اختار أوضة من المسقط علشان تدخل'
-    : (isTouch ? 'الدايرة للمشي · اسحب بصباعك للتلفّت · دبل تاب على الأرض للتنقّل' : 'W A S D أو الأسهم للمشي · اسحب بالماوس للتلفّت · Shift للجري · دبل كليك على الأرض للتنقّل');
+    ? 'اضغط على أي حاجة علشان تغيّرها لوحدها · اسحب للّف · العجلة للزووم · دبل كليك على الأرض علشان تدخل'
+    : (isTouch ? 'اضغط على أي حاجة علشان تغيّرها · الدايرة للمشي · اسحب بصباعك للتلفّت' : 'اضغط على أي حاجة علشان تغيّرها لوحدها · W A S D للمشي · اسحب للتلفّت · دبل كليك على الأرض للتنقّل');
 }
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 1800); }
 function grp(parent, title, sub) { const g = document.createElement('div'); g.className = 'grp'; g.innerHTML = `<h4>${title}${sub ? `<small>${sub}</small>` : ''}</h4>`; parent.appendChild(g); return g; }
@@ -677,7 +775,7 @@ document.querySelectorAll('.modes button').forEach((b) => b.onclick = () => setM
 const panel = $('#panel'), plan = $('#plan');
 panel.classList.add('hide');
 plan.classList.toggle('hide', !S.view.plan); $('#bPlan').classList.toggle('on', S.view.plan);
-$('#bPanel').onclick = () => { panel.classList.toggle('hide'); $('#bPanel').classList.toggle('on', !panel.classList.contains('hide')); if (isTouch && !panel.classList.contains('hide')) { plan.classList.add('hide'); $('#bPlan').classList.remove('on'); } };
+$('#bPanel').onclick = () => { closeEl(); panel.classList.toggle('hide'); $('#bPanel').classList.toggle('on', !panel.classList.contains('hide')); if (isTouch && !panel.classList.contains('hide')) { plan.classList.add('hide'); $('#bPlan').classList.remove('on'); } };
 $('#bPlan').onclick = () => { S.view.plan = plan.classList.contains('hide'); plan.classList.toggle('hide', !S.view.plan); $('#bPlan').classList.toggle('on', S.view.plan); save(); if (isTouch && S.view.plan) { panel.classList.add('hide'); $('#bPanel').classList.remove('on'); } };
 $('#bReset').onclick = async () => { const q = S.view.quality; Object.assign(S, clone(DEF)); S.view.quality = q; await preload([FLOORS.beige, FLOORS.oak, BATH.trav, STONE.white, KLOWER.fluted, WOOD.walnut, FAB.jacquard].flatMap(texNames)); history.replaceState(null, '', location.pathname); applyMaterials(); applyLight(); buildMatUI(); buildLightUI(); buildViewUI(); toast('رجعنا للتشطيب الأصلي'); };
 $('#bShare').onclick = async () => {
@@ -685,6 +783,105 @@ $('#bShare').onclick = async () => {
   const url = location.origin + location.pathname + '#s=' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
   try { await navigator.clipboard.writeText(url); toast('اللينك اتنسخ'); } catch (e) { prompt('انسخ اللينك:', url); }
 };
+
+
+/* ------------------------------------------------- click any element to edit it */
+const CAT_AR = { paint: 'الحيطان', ceiling: 'السقف', floorMain: 'الأرضية', floorRoom: 'الأرضية', bathFloor: 'الأرضية', bathWall: 'سيراميك الحيطان', kWall: 'سيراميك الحيطان', skirtRoom: 'الوزرة', counter: 'الرخامة والباك سبلاش', kLower: 'الوحدات التحتانية', kUpper: 'الوحدات العلوية', wood: 'الخشب', uphMain: 'القماش', uphAccent: 'المخدات', bedMain: 'قماش السرير', metal: 'المعادن والمقابض', bathTop: 'رخامة الحوض', eCove: 'الإضاءة', eSpot: 'السبوت', eChand: 'النجفة' };
+function elLabel(u) {
+  if (CAT_AR[u.cat]) return CAT_AR[u.cat];
+  const n = u.name;
+  return /Vanity_Flut/.test(n) ? 'وحدة الحوض' : n === 'Mirror' ? 'المراية' : /^M_(9c8068|cfc1ad)/.test(n) ? 'الستارة' : n === 'Bath_Cabinet_CreamBeige' ? 'وحدة التخزين'
+    : n === 'Basin_Ceramic' ? 'الحوض' : /tex_r100/.test(n) ? 'السجادة' : /tex_r90/.test(n) ? 'اللوحة' : /^Fabric_/.test(n) ? 'القماش' : 'العنصر ده';
+}
+let sel = null;
+const hlGeo = new THREE.BufferGeometry();
+const hl = new THREE.Mesh(hlGeo, new THREE.MeshBasicMaterial({ color: 0xd8b781, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+hl.renderOrder = 5; hl.visible = false; scene.add(hl);
+let hlT = 0;
+function flash() {
+  if (!sel) return;
+  const u = sel.mesh.userData, r = u.ranges[sel.ri];
+  hl.geometry = new THREE.BufferGeometry(); hl.geometry.setAttribute('position', sel.mesh.geometry.attributes.position);
+  if (sel.scope === 'piece') hl.geometry.setDrawRange(r.start, r.count);
+  hl.visible = true; hlT = performance.now();
+}
+const elId = () => { const u = sel.mesh.userData; return sel.scope === 'room' ? u.key : u.key + '|' + u.ranges[sel.ri].obj; };
+let down = null, clickT = null;
+canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now(), b: e.button }; });
+canvas.addEventListener('pointerup', (e) => {
+  if (!down) return; const d = Math.hypot(e.clientX - down.x, e.clientY - down.y), dt = performance.now() - down.t, b = down.b; down = null;
+  if (d > 6 || dt > 450 || b > 0) return;
+  clearTimeout(clickT); const x = e.clientX, y = e.clientY; clickT = setTimeout(() => pick(x, y), 270);
+});
+function pick(x, y) {
+  ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
+  const hits = ray.intersectObjects(model.children, false).filter((h) => h.object.userData.ranges && !(mode === 'orbit' && h.point.y > S.view.cut) && !h.object.material[0].transparent);
+  if (!hits.length) { closeEl(); return; }
+  const h = hits[0], u = h.object.userData, v = h.faceIndex * 3;
+  const ri = Math.max(0, u.ranges.findIndex((r) => v >= r.start && v < r.start + r.count));
+  sel = { mesh: h.object, ri, scope: ARCH.has(u.cat) || u.ranges.length === 1 ? 'room' : 'piece' };
+  openEl();
+}
+function closeEl() { sel = null; hl.visible = false; $('#elPanel').classList.add('hide'); }
+$('#elClose').onclick = closeEl;
+function setSpec(fn) {
+  const id = elId(), sp = { ...(S.el[id] || {}) }; fn(sp);
+  for (const k in sp) if (sp[k] === undefined) delete sp[k];
+  if (Object.keys(sp).length) S.el[id] = sp; else delete S.el[id];
+  applyOverrides(); save(); renderEl();
+}
+$('#elReset').onclick = () => { if (sel) { delete S.el[elId()]; applyOverrides(); save(); renderEl(); toast('العنصر رجع للأصلي'); } };
+function openEl() {
+  panel.classList.add('hide'); $('#bPanel').classList.remove('on');
+  if (isTouch) { plan.classList.add('hide'); $('#bPlan').classList.remove('on'); }
+  $('#elPanel').classList.remove('hide'); renderEl(); flash();
+}
+function renderEl() {
+  if (!sel) return;
+  const u = sel.mesh.userData, lab = elLabel(u), room = ROOM_AR[u.room] || '';
+  const sp = S.el[elId()] || {};
+  $('#elTitle').textContent = `${lab}${room ? ' · ' + room : ''}`;
+  $('#elSub').textContent = sel.scope === 'piece' ? 'التعديل على القطعة دي بس' : `التعديل على كل ${lab} في ${room || 'المكان ده'} مع بعض`;
+  const sc = $('#elScope'); sc.innerHTML = '';
+  if (u.ranges.length > 1) {
+    for (const [v, t] of [['piece', 'القطعة دي بس'], ['room', `كل ${lab} في ${room || 'المكان'}`]]) {
+      const b = document.createElement('button'); b.textContent = t; b.classList.toggle('on', sel.scope === v);
+      b.onclick = () => { sel.scope = v; renderEl(); flash(); }; sc.appendChild(b);
+    }
+  }
+  const body = $('#elBody'); body.innerHTML = '';
+  if (!ORIG_UV(u.reg.info)) {
+    const g = grp(body, 'الخامة', sp.t ? (sp.t === 'paint' ? 'لون سادة' : LIB[sp.t].ar) : 'الأصلية');
+    const w = document.createElement('div'); w.className = 'sw'; g.appendChild(w);
+    const ob = document.createElement('button'); ob.className = 'lib'; ob.title = 'الأصلية'; ob.classList.toggle('on', !sp.t);
+    ob.style.background = 'linear-gradient(135deg,#e6dccb 50%,#7a5c46 50%)'; ob.innerHTML = '<span>الأصلية</span>';
+    ob.onclick = () => setSpec((x) => { x.t = undefined; }); w.appendChild(ob);
+    for (const [gid] of LIB_G) for (const id in LIB) {
+      const L = LIB[id]; if (L.g !== gid) continue;
+      const b = document.createElement('button'); b.className = 'lib'; b.title = L.ar; b.classList.toggle('on', sp.t === id);
+      if (L.t) b.style.backgroundImage = `url(textures/sw/${L.t}.webp)`; else b.style.background = '#ece3d2';
+      b.innerHTML = `<span>${L.ar}</span>`;
+      b.onclick = async () => { b.style.opacity = 0.5; if (L.t) await preload([L.t]); b.style.opacity = ''; setSpec((x) => { x.t = id; x.c = undefined; x.r = undefined; }); };
+      w.appendChild(b);
+    }
+  }
+  const g2 = grp(body, 'اللون', sp.t && sp.t !== 'paint' ? 'بيتضرب في الخامة (الأبيض = لونها الطبيعي)' : '');
+  const w2 = document.createElement('div'); w2.className = 'sw'; g2.appendChild(w2);
+  const none = document.createElement('button'); none.className = 'c'; none.title = 'اللون الأصلي'; none.style.background = 'linear-gradient(135deg,#fff 45%,#c44 45%,#c44 55%,#fff 55%)';
+  none.classList.toggle('on', !sp.c); none.onclick = () => setSpec((x) => { x.c = undefined; }); w2.appendChild(none);
+  for (const c of PALETTE) {
+    const b = document.createElement('button'); b.className = 'c'; b.style.background = c; b.title = c; b.classList.toggle('on', sp.c === c);
+    b.onclick = () => setSpec((x) => { x.c = c; }); w2.appendChild(b);
+  }
+  const pk = document.createElement('label'); pk.className = 'pick'; pk.title = 'لون تاني';
+  const inp = document.createElement('input'); inp.type = 'color'; inp.value = sp.c || '#d6c8b2';
+  inp.oninput = () => { const id = elId(); S.el[id] = { ...(S.el[id] || {}), c: inp.value }; applyOverrides(); save(); };
+  inp.onchange = () => renderEl(); pk.appendChild(inp); w2.appendChild(pk);
+  const g3 = grp(body, 'اللمعة');
+  const base = sel.mesh.material[0];
+  slider(g3, 'مطفي ← لامع', 0, 0.95, 0.05, () => 1 - (sp.r ?? (sp.t && LIB[sp.t] && LIB[sp.t].r) ?? base.roughness),
+    (v) => { const id = elId(); S.el[id] = { ...(S.el[id] || {}), r: +(1 - v).toFixed(2) }; applyOverrides(); save(); }, (v) => Math.round(v * 100) + '%');
+}
 
 /* -------------------------------------------------------------------- loop */
 applyMaterials(); applyLight(); buildMatUI(); buildLightUI(); buildViewUI();
@@ -717,7 +914,8 @@ renderer.setAnimationLoop(() => {
     camera.position.copy(walk.pos);
     camera.quaternion.setFromEuler(new THREE.Euler(walk.pitch, walk.yaw, 0, 'YXZ'));
   } else orbit.update();
+  if (hl.visible) { const k = (performance.now() - hlT) / 1400; hl.material.opacity = k >= 1 ? 0 : 0.45 * Math.sin(k * Math.PI); if (k >= 1) hl.visible = false; }
   if ((frame++ & 3) === 0) updatePlan();
   if (composer) composer.render(); else renderer.render(scene, camera);
 });
-window.__app = { THREE, scene, camera, renderer, S, setMode, applyLight, applyMaterials, REG, model, DATA, colliders, collide, walk };
+window.__app = { pick, openEl, get sel() { return sel; }, THREE, scene, camera, renderer, S, setMode, applyLight, applyMaterials, REG, model, DATA, colliders, collide, walk };
