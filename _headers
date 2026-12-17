@@ -1,0 +1,6 @@
+/models/*
+  Cache-Control: public, max-age=604800
+/textures/*
+  Cache-Control: public, max-age=604800
+/js/vendor/*
+  Cache-Control: public, max-age=2592000

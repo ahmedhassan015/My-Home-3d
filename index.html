@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>الشقة ثلاثية الأبعاد · Interactive 3D Apartment</title>
+<meta name="description" content="Interactive 3D walkthrough of the apartment — materials, colours and lighting can be changed live in the browser.">
+<meta name="theme-color" content="#1e1a16">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231e1a16'/%3E%3Cpath d='M14 30 32 16l18 14v18H14z' fill='none' stroke='%23d8b781' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{"imports":{"three":"./js/vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="c" aria-label="3D view"></canvas>
+
+<div id="loader">
+  <div class="ld-box">
+    <div class="ld-title">الشقة <span>3D</span></div>
+    <div class="ld-bar"><i id="ldbar"></i></div>
+    <div class="ld-msg" id="ldmsg">بيحمّل الموديل…</div>
+    <div id="lock" hidden><form id="lockForm" class="lock" autocomplete="off">
+      <input id="pw" type="password" placeholder="الباسورد · Password" aria-label="Password" autocomplete="current-password">
+      <button type="submit">ادخل</button>
+      <div id="lockErr"></div>
+    </form></div>
+  </div>
+</div>
+
+<header id="top">
+  <div class="brand">الشقة <span>3D</span></div>
+  <div class="modes" role="tablist">
+    <button data-mode="orbit" class="on" title="Overview">نظرة عامة</button>
+    <button data-mode="walk" title="Walk">تمشّى جوّه</button>
+  </div>
+  <div class="tools">
+    <button id="bPlan" class="ico on" title="Floor plan">المسقط</button>
+    <button id="bPanel" class="ico" title="Customize">التشطيب</button>
+  </div>
+</header>
+
+<aside id="plan" class="card">
+  <div class="card-h"><b>المسقط الأفقي</b><small>اضغط على أي مكان علشان تروحله</small></div>
+  <svg id="planSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+</aside>
+
+<aside id="panel" class="card">
+  <nav class="tabs">
+    <button data-tab="mat" class="on">الخامات</button>
+    <button data-tab="light">الإضاءة</button>
+    <button data-tab="view">العرض</button>
+  </nav>
+  <div class="tab on" id="tab-mat"></div>
+  <div class="tab" id="tab-light"></div>
+  <div class="tab" id="tab-view"></div>
+  <div class="panel-f">
+    <button id="bShare">انسخ لينك بالتشطيب ده</button>
+    <button id="bReset" class="ghost">رجّع الأصلي</button>
+  </div>
+</aside>
+
+<div id="hint"></div>
+<div id="room" aria-live="polite"></div>
+<div id="joy"><i></i></div>
+<div id="toast"></div>
+
+<script type="module" src="js/app.js"></script>
+<noscript>This 3D viewer needs JavaScript and WebGL.</noscript>
+</body>
+</html>
