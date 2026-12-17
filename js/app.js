@@ -883,8 +883,126 @@ function renderEl() {
     (v) => { const id = elId(); S.el[id] = { ...(S.el[id] || {}), r: +(1 - v).toFixed(2) }; applyOverrides(); save(); }, (v) => Math.round(v * 100) + '%');
 }
 
+
+/* ------------------------------------------------------------- saved versions */
+const VSTORE = 'apt3d:versions';
+const loadVers = () => { try { return JSON.parse(localStorage.getItem(VSTORE) || '[]'); } catch (e) { return []; } };
+function saveVers(v) { try { localStorage.setItem(VSTORE, JSON.stringify(v)); return true; } catch (e) { toast('مساحة المتصفح خلصت · نزّل نسخ قديمة وامسحها'); return false; } }
+const snapState = () => { const s = clone(S); delete s.view; return s; };
+function capture(w = 960) {
+  const v = hl.visible; hl.visible = false;
+  if (composer) composer.render(); else renderer.render(scene, camera);
+  const src = renderer.domElement, c = document.createElement('canvas');
+  c.width = w; c.height = Math.round((w * src.height) / src.width);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); hl.visible = v;
+  return c.toDataURL('image/jpeg', 0.8);
+}
+const texFor = (n) => [FLOORS[n.floorMain], FLOORS[n.floorRoom], BATH[n.bath], STONE[n.counter], KLOWER[n.kLower], WOOD[n.wood], FAB[n.uphTex]].filter(Boolean).flatMap(texNames)
+  .concat(Object.values(n.el || {}).map((v) => LIB[v.t] && LIB[v.t].t));
+async function applyState(st) {
+  const n = merge(clone(DEF), clone(st)); n.view = S.view;
+  await preload(texFor(n));
+  Object.keys(S).forEach((k) => delete S[k]); Object.assign(S, n);
+  closeEl(); applyMaterials(); applyLight(); buildMatUI(); buildLightUI();
+}
+const fmtDate = (t) => new Date(t).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function addVersion(name, state, thumb, date = Date.now()) {
+  const v = loadVers(); v.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, date, state, thumb });
+  if (saveVers(v)) { buildVerUI(); return true; } return false;
+}
+function download(ver) {
+  const blob = new Blob([JSON.stringify({ app: 'apt3d', v: 1, name: ver.name, date: ver.date, state: ver.state, thumb: ver.thumb })], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'Home3D_' + ver.name.replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 40) + '.json';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$('#verFile').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text()); if (d.app !== 'apt3d' || !d.state) throw 0;
+    addVersion(d.name || f.name.replace(/\.json$/, ''), d.state, d.thumb || '', d.date || Date.now());
+    toast('النسخة اتضافت للّيستة');
+  } catch (err) { toast('الملف ده مش نسخة من الموقع'); }
+};
+// human-readable differences between two states
+function diffStates(a, b, na, nb) {
+  const nm = (tbl, k) => (tbl[k] ? tbl[k].ar : k), col = (k) => (k === 'orig' ? 'الأصلي' : k);
+  const rows = [
+    ['دهان الحوائط', a.paint, b.paint, (x) => (PAINTS.find((p) => p[0] === x) || [0, x])[1]],
+    ['أرضية الريسبشن والليفينج والمطبخ', a.floorMain, b.floorMain, (x) => nm(FLOORS, x)],
+    ['أرضية النوم والأطفال', a.floorRoom, b.floorRoom, (x) => nm(FLOORS, x)],
+    ['خشب الأثاث', a.wood, b.wood, (x) => nm(WOOD, x)],
+    ['نوع القماش', a.uphTex, b.uphTex, (x) => nm(FAB, x)],
+    ['لون القماش', a.uph, b.uph, col], ['لون المخدات', a.accent, b.accent, col], ['قماش السرير', a.bed, b.bed, col],
+    ['رخامة المطبخ', a.counter, b.counter, (x) => nm(STONE, x)], ['وحدات المطبخ التحتانية', a.kLower, b.kLower, (x) => nm(KLOWER, x)],
+    ['وحدات المطبخ العلوية', a.kUpper, b.kUpper, col], ['سيراميك الحمامات', a.bath, b.bath, (x) => nm(BATH, x)],
+    ['المعادن', a.metal, b.metal, (x) => nm(METAL, x)],
+    ['الإضاءة', a.light && a.light.preset, b.light && b.light.preset, (x) => nm(PRESETS, x)],
+  ];
+  const out = rows.filter((r) => r[1] !== r[2]).map((r) => `<li><b>${r[0]}:</b> «${na}» ${r[3](r[1])} · «${nb}» ${r[3](r[2])}</li>`);
+  const ea = a.el || {}, eb = b.el || {}, keys = new Set([...Object.keys(ea), ...Object.keys(eb)]);
+  let ne = 0; keys.forEach((k) => { if (JSON.stringify(ea[k]) !== JSON.stringify(eb[k])) ne++; });
+  if (ne) out.push(`<li><b>عناصر متعدّلة لوحدها:</b> ${ne} عنصر مختلف بين النسختين</li>`);
+  return out.length ? out.join('') : '<li>النسختين متطابقين في التشطيب.</li>';
+}
+async function compare(A, B) {   // A, B: {name, state}
+  toast('بيجهّز المقارنة…');
+  const cur = snapState();
+  await applyState(A.state); await new Promise((r) => setTimeout(r, 120)); const ia = capture(1100);
+  await applyState(B.state); await new Promise((r) => setTimeout(r, 120)); const ib = capture(1100);
+  await applyState(cur);
+  $('#cmpA').src = ia; $('#cmpB').src = ib; $('#cmpAn').textContent = A.name; $('#cmpBn').textContent = B.name;
+  $('#cmpDiff').innerHTML = diffStates(merge(clone(DEF), clone(A.state)), merge(clone(DEF), clone(B.state)), A.name, B.name);
+  $('#cmp').hidden = false;
+}
+$('#cmpClose').onclick = () => { $('#cmp').hidden = true; };
+$('#cmp').onclick = (e) => { if (e.target.id === 'cmp') $('#cmp').hidden = true; };
+const picked = new Set();
+function buildVerUI() {
+  const t = $('#tab-ver'); t.innerHTML = '';
+  const g = grp(t, 'احفظ التشطيب الحالي كنسخة');
+  const f = document.createElement('div'); f.className = 'ver-new';
+  f.innerHTML = '<input id="verName" maxlength="40" placeholder="اسم النسخة · مثلاً: مطبخ أسود"><button id="verSave">احفظ نسخة</button>';
+  g.appendChild(f);
+  const tools = document.createElement('div'); tools.className = 'ver-tools';
+  tools.innerHTML = '<button id="verCmp">قارن المختارين</button><button id="verImport">افتح ملف نسخة</button>';
+  g.appendChild(tools);
+  const n = document.createElement('p'); n.className = 'note';
+  n.textContent = 'علّم على نسختين وقارن بينهم، أو علّم على واحدة علشان تقارنها بالتشطيب الحالي. النسخ بتتحفظ على الجهاز ده، ونزّلها كملف علشان تفتحها من أي جهاز.';
+  g.appendChild(n);
+  f.querySelector('#verSave').onclick = () => {
+    const inp = f.querySelector('#verName'); const name = inp.value.trim() || 'نسخة ' + fmtDate(Date.now());
+    if (addVersion(name, snapState(), capture(320))) toast('النسخة اتحفظت');
+  };
+  f.querySelector('#verName').onkeydown = (e) => { if (e.key === 'Enter') f.querySelector('#verSave').click(); };
+  tools.querySelector('#verImport').onclick = () => $('#verFile').click();
+  const vers = loadVers();
+  [...picked].forEach((id) => { if (!vers.find((v) => v.id === id)) picked.delete(id); });
+  const cb = tools.querySelector('#verCmp'); cb.disabled = picked.size < 1 || picked.size > 2;
+  cb.onclick = () => {
+    const sel2 = vers.filter((v) => picked.has(v.id));
+    if (sel2.length === 2) compare(sel2[1], sel2[0]); else if (sel2.length === 1) compare(sel2[0], { name: 'التشطيب الحالي', state: snapState() });
+  };
+  const g2 = grp(t, 'النسخ المحفوظة', vers.length ? vers.length + ' نسخة' : '');
+  if (!vers.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'لسه مفيش نسخ محفوظة.'; g2.appendChild(p); }
+  for (const v of vers) {
+    const row = document.createElement('div'); row.className = 'ver';
+    row.innerHTML = `<input type="checkbox" title="اختار للمقارنة"><img alt=""><div class="vi"><b></b><small>${fmtDate(v.date)}</small><div class="va"><button class="go">افتح</button><button data-a="dl">نزّل ملف</button><button data-a="rn">غيّر الاسم</button><button data-a="rm">امسح</button></div></div>`;
+    row.querySelector('b').textContent = v.name; row.querySelector('img').src = v.thumb || '';
+    const ck = row.querySelector('input'); ck.checked = picked.has(v.id);
+    ck.onchange = () => { if (ck.checked) picked.add(v.id); else picked.delete(v.id); cb.disabled = picked.size < 1 || picked.size > 2; cb.textContent = picked.size === 1 ? 'قارن بالحالي' : 'قارن المختارين'; };
+    const open = async () => { await applyState(v.state); toast('فتحنا نسخة: ' + v.name); };
+    row.querySelector('.go').onclick = open; row.querySelector('img').onclick = open;
+    row.querySelector('[data-a=dl]').onclick = () => download(v);
+    row.querySelector('[data-a=rn]').onclick = () => { const nn = prompt('الاسم الجديد:', v.name); if (nn && nn.trim()) { const all = loadVers(); const x = all.find((q) => q.id === v.id); if (x) { x.name = nn.trim().slice(0, 40); saveVers(all); buildVerUI(); } } };
+    row.querySelector('[data-a=rm]').onclick = () => { if (confirm('تمسح نسخة "' + v.name + '"؟')) { saveVers(loadVers().filter((q) => q.id !== v.id)); picked.delete(v.id); buildVerUI(); } };
+    g2.appendChild(row);
+  }
+  cb.textContent = picked.size === 1 ? 'قارن بالحالي' : 'قارن المختارين';
+}
+
 /* -------------------------------------------------------------------- loop */
-applyMaterials(); applyLight(); buildMatUI(); buildLightUI(); buildViewUI();
+applyMaterials(); applyLight(); buildMatUI(); buildLightUI(); buildViewUI(); buildVerUI();
 camera.position.set(14, 22, 20); camera.lookAt(0, 0, 0);
 renderer.clippingPlanes = [clipPlane];
 setMode('orbit');

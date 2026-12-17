@@ -49,10 +49,12 @@
     <button data-tab="mat" class="on">الخامات</button>
     <button data-tab="light">الإضاءة</button>
     <button data-tab="view">العرض</button>
+    <button data-tab="ver">النسخ</button>
   </nav>
   <div class="tab on" id="tab-mat"></div>
   <div class="tab" id="tab-light"></div>
   <div class="tab" id="tab-view"></div>
+  <div class="tab" id="tab-ver"></div>
   <div class="panel-f">
     <button id="bShare">انسخ لينك بالتشطيب ده</button>
     <button id="bReset" class="ghost">رجّع الأصلي</button>
@@ -65,6 +67,14 @@
   <div class="tab on" id="elBody"></div>
   <div class="panel-f"><button id="elReset" class="ghost">رجّع العنصر ده للأصلي</button></div>
 </aside>
+<div id="cmp" hidden>
+  <div class="cmp-box">
+    <div class="cmp-h"><b>مقارنة النسخ</b><button id="cmpClose" aria-label="Close">✕</button></div>
+    <div class="cmp-imgs"><figure><img id="cmpA" alt=""><figcaption id="cmpAn"></figcaption></figure><figure><img id="cmpB" alt=""><figcaption id="cmpBn"></figcaption></figure></div>
+    <ul id="cmpDiff"></ul>
+  </div>
+</div>
+<input type="file" id="verFile" accept=".json,application/json" hidden>
 <div id="hint"></div>
 <div id="room" aria-live="polite"></div>
 <div id="joy"><i></i></div>
